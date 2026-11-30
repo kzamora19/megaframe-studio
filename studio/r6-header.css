@@ -43,7 +43,7 @@
 /* Reserve the same desktop header columns on every Workspace route. */
 @media(min-width:1010px){
  html{scrollbar-gutter:stable}
- body.bl-studio-web-r6 > header{display:grid!important;grid-template-columns:clamp(44px,5vw,64px) minmax(0,22vw) minmax(0,1fr) repeat(5,clamp(44px,5vw,64px)) 44px clamp(110px,13vw,180px);align-items:center;column-gap:clamp(6px,1vw,16px);padding:8px 16px!important;box-sizing:border-box}
+ body.bl-studio-web-r6 > header{display:grid!important;grid-template-columns:clamp(44px,5vw,64px) minmax(0,19vw) minmax(0,1fr) repeat(5,clamp(44px,5vw,64px)) 44px clamp(164px,19vw,300px);align-items:center;column-gap:clamp(6px,1vw,16px);padding:8px 16px!important;box-sizing:border-box}
  body.bl-studio-web-r6 > header > .bl-protected-app-rail{display:grid!important;grid-template-columns:subgrid;grid-column:1 / 9;grid-row:1;gap:inherit!important;padding:0!important}
  body.bl-studio-web-r6 > header > .bl-protected-app-rail > .bl-protected-brand{grid-column:1;grid-row:1;justify-self:center}
  body.bl-studio-web-r6 > header > .bl-protected-app-rail > .bl-r6-branchline-wordart{grid-column:2;grid-row:1;width:100%;min-width:0;margin:0!important}
@@ -58,3 +58,12 @@
  body.bl-studio-web-r6 > header > #workspace-account{grid-row:1;grid-column:10;min-width:0;width:100%;margin:0!important}
 
 }
+
+/* Full account identity: wrap, never ellipsize names or roles. */
+#workspace-account{flex:0 1 clamp(120px,19vw,300px);min-width:0;max-width:300px;text-align:right}
+#workspace-account summary{padding:5px 4px}
+#workspace-account summary strong,#workspace-account summary small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.25}
+#workspace-account summary strong{font-size:clamp(12px,1.05vw,16px);font-weight:700}
+#workspace-account summary small{font-size:clamp(11px,.8vw,12px);margin-top:3px}
+@media(min-width:761px){body.bl-protected-shell.bl-studio-web-r6>header{height:auto;min-height:96px}}
+@media(max-width:760px){#workspace-account{max-width:46vw}#workspace-account summary strong{font-size:12px}#workspace-account summary small{font-size:11px}}
