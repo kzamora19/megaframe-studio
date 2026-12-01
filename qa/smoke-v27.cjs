@@ -28,7 +28,21 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
   assert.equal(await page.locator('#filterPreset').inputValue(),'custom','Auto lighting should update the selected photo filters');
   assert.notEqual(await page.locator('#filterBrightness').inputValue(),'100','Auto lighting should modify brightness on a bright test image');
   await page.locator('[data-panel="5"]').click();
+  // This fixture intentionally uses 1-pixel images; verify that the quality
+  // preflight warns, cancellation preserves the project, and explicit consent
+  // still reaches the existing export preview.
   await page.locator('#prepareAll').click();
+  await page.locator('#actionModal[open]').waitFor();
+  assert.equal(await page.locator('#actionModalTitle').textContent(),'Review export quality');
+  assert.match(await page.locator('#actionModalMessage').textContent(),/2 photo slot\(s\)/);
+  await page.locator('#actionModalCancel').click();
+  assert.equal(await page.locator('#exportGallery').isVisible(),false);
+  await page.waitForFunction(()=>!document.querySelector('#prepareAll')?.disabled);
+  assert.match(await page.locator('#photoCount').textContent(),/2 photos/);
+  await page.locator('#prepareAll').click();
+  await page.locator('#actionModal[open]').waitFor();
+  assert.equal(await page.locator('#actionModalConfirm').textContent(),'Continue export');
+  await page.locator('#actionModalConfirm').click();
   await page.locator('#exportGallery[open]').waitFor({timeout:60000});
   assert.equal(await page.locator('.exportFileCard').count(),2,'Two photos should have two export cards');
   assert.equal(await page.locator('.comparePair figure').count(),4,'Every export has before/after previews');
