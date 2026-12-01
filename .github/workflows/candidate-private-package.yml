@@ -1,0 +1,65 @@
+name: Official candidate — candidate-private-package (NO DEPLOY)
+on:
+  push:
+    branches: [official-improvements-candidate-20261202]
+
+permissions:
+  contents: read
+jobs:
+  verify-private-bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Check packaging script and encrypted draft bridge syntax
+        run: |
+          node --check private-release/build-private-package.mjs
+          node --check private-release/editor-draft-bridge.js
+          node --check private-release/upload-production.mjs
+          node --test private-release/upload-production.test.mjs
+      - name: Compile self-contained private editor ONLY in ephemeral runner directory
+        run: node private-release/build-private-package.mjs "$RUNNER_TEMP/megaframe-private"
+      - name: Validate privacy, source integrity, photo layering and R6 features
+        env:
+          PRIVATE_DIR: ${{ runner.temp }}/megaframe-private
+        run: |
+          node --input-type=module - <<'NODE'
+          import {readFileSync} from "node:fs";
+          import {join} from "node:path";
+          import {createHash} from "node:crypto";
+          import assert from "node:assert/strict";
+          const base=process.env.PRIVATE_DIR;
+          const html=readFileSync(join(base,"private","studio.html"),"utf8");
+          const manifest=JSON.parse(readFileSync(join(base,"manifest.json"),"utf8"));
+          const stub=readFileSync(join(base,"public","index.html"),"utf8");
+          const sha=createHash("sha256").update(html).digest("hex");
+          assert.equal(sha,manifest.sha256);
+          console.log('VERIFIED_PRIVATE_EDITOR_SHA256='+sha);
+          assert.equal(Buffer.byteLength(html),manifest.bytes);
+          assert.ok(html.startsWith("<!-- PRIVATE MEGAFRAME EDITOR BUNDLE"));
+          assert.match(html,/photoLayerMode/);
+          assert.match(html,/Behind frame/);
+          assert.match(html,/detectNativePhotoOpening/);
+          assert.match(html,/transparentPhotoFrameArtwork/);
+          assert.match(html,/window\.__MEGAFRAME_PRIVATE_DRAFT__/);
+          assert.match(html,/function recoveryArchiveId\(draft\)/);
+          assert.match(html,/async function deleteLinkedRecovery\(id\)/);
+          assert.match(html,/const MENUS=\[/);
+          assert.ok(html.includes('id="photoLayerControls"'));
+          assert.match(html,/el\('signin'\)\.onclick = signInToSharedTemplates/);
+          assert.ok(html.includes('id="mf-signin" class="btn primary" type="button"'));
+          assert.ok(!html.includes("megaframe_named_projects_v1"),"No unencrypted named-project database");
+          assert.doesNotMatch(html, /<iframe\\b[^>]*\\bsandbox\\s*=\\s*["\x27][^"\x27]*\\ballow-same-origin\\b/i, "No iframe may gain same-origin access");
+          assert.doesNotMatch(html,/<script\s+src=["']\.\//);
+          assert.doesNotMatch(html,/<img[^>]+src=["']\.\//);
+          assert.ok(stub.length<1500);
+          assert.ok(!stub.includes("editor.js")&&!stub.includes("photoLayerMode"));
+          console.log("PASS: Private bundle, SHA-256, alpha-layer controls, account-scoped encrypted drafts and public separation");
+          NODE
+      - name: Keep bundle off Actions artifacts and all public folders
+        run: |
+          test ! -e _site/private/studio.html
+          test ! -e studio/private/studio.html
+          test ! -e private-release/studio.html
