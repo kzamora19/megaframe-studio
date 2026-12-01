@@ -475,6 +475,33 @@ function selectPhoto(i){if(!app.photos.length){app.selected=-1;app.activeCoverIn
 function updateLabels(){const p=getPhoto(),count=app.collage.count,pages=Math.ceil(app.photos.length/count),page=currentPage(),hasShape=hasPhotoShape();$('previewLabel').textContent=!hasShape?(p?'Preview only · Choose a photo opening in section 2 before exporting':'No photo opening selected · Choose a shape or reuse one from Frame Library'):p?count===1?`${app.selected+1} of ${app.photos.length} · ${p.name}`:`Collage ${page+1} of ${pages} · Slot ${app.selected%count+1} · ${p.name}`:'Frame ready · upload photos to get started';$('photoCount').textContent=`${app.photos.length} photo${app.photos.length===1?'':'s'} uploaded`;$('queueSummary').textContent=app.photos.length?`${pages} frame${pages===1?'':'s'} · ${count} photo${count===1?'':'s'} per frame${hasShape?'':' · preview only'}`:'No photos yet';$('previous').disabled=pages<2;$('next').disabled=pages<2;$('downloadOne').disabled=!p||app.exporting||!hasShape;$('downloadZip').disabled=!app.photos.length||app.exporting||!hasShape;$('prepareAll').disabled=!app.photos.length||app.exporting||!hasShape;for(const id of ['quickReplacePhoto','quickDeletePhoto','replaceSelectedPhoto','deleteSelectedPhoto'])if($(id))$(id).disabled=!p;updateCollageInfo()}
 // v2.3: source-resolution check for the chosen output size and collage cell.
 // This is a warning, not AI upscaling; it never alters customer photos.
+function photoExportScale(p,cell,outputWidth,frameWidth){
+ if(!p?.image||!cell||!(frameWidth>0)||!(outputWidth>0))return null;
+ const rot=(p.rot||0)*Math.PI/180,ca=Math.abs(Math.cos(rot)),sa=Math.abs(Math.sin(rot));
+ const iw=p.image.naturalWidth||p.image.width,ih=p.image.naturalHeight||p.image.height;
+ const rw=iw*ca+ih*sa,rh=iw*sa+ih*ca;
+ if(!(rw>0&&rh>0))return null;
+ const fit=p.fit==='contain'?Math.min(cell.w/rw,cell.h/rh):Math.max(cell.w/rw,cell.h/rh);
+ const scale=fit*(p.zoom||1)*outputWidth/frameWidth;
+ return Number.isFinite(scale)&&scale>0?scale:null;
+}
+function batchPhotoQuality(pages){
+ const issues=[],count=app.collage.count,output=getDims();
+ for(const page of pages){
+  const items=getPagePhotos(page),cells=layoutCells(Math.min(count,items.length),app.collage.layout,app.rect,app.collage.gap);
+  items.forEach((photo,slot)=>{
+   const ratio=photoExportScale(photo,cells[slot],output.w,app.frame.width);
+   if(ratio===null||ratio>1.15)issues.push({page:page+1,slot:slot+1,name:photo.name,ratio});
+  });
+ }
+ return issues;
+}
+async function confirmBatchPhotoQuality(pages){
+ const issues=batchPhotoQuality(pages);
+ if(!issues.length)return true;
+ const low=issues.filter(r=>r.ratio===null||r.ratio>1.6).length;
+ return Boolean(await popupAction({title:"Review export quality",message:issues.length+" photo slot(s) may look soft or have unverified resolution; "+low+" need particular attention. "+issues.slice(0,4).map(r=>"Page "+r.page+", slot "+r.slot).join("; ")+". Continue at your chosen size, or cancel and adjust the originals.",confirmLabel:"Continue export"}));
+}
 function updatePhotoQuality() {
  const box=$('photoQuality');
  if(!box)return;
@@ -485,16 +512,11 @@ function updatePhotoQuality() {
   return;
  }
  const bounds=shapeBounds(app.shape.points),count=app.collage.count;
- const cells=layoutCells(count,app.collage.layout,bounds,app.collage.gap);
+ const cells=layoutCells(Math.min(count,getPagePhotos(currentPage()).length),app.collage.layout,bounds,app.collage.gap);
  const cell=cells[(Math.max(0,app.selected))%count]||bounds;
- const rot=(p.rot||0)*Math.PI/180,ca=Math.abs(Math.cos(rot)),sa=Math.abs(Math.sin(rot));
- // Use the source resolution (not an enhanced preview that might already be resized).
+ // Use the source resolution and actual last-page collage layout.
  const iw=p.image.naturalWidth||p.image.width,ih=p.image.naturalHeight||p.image.height;
- const rotatedWidth=iw*ca+ih*sa,rotatedHeight=iw*sa+ih*ca;
- const scaleBase=(p.fit==='contain'
-   ?Math.min(cell.w/rotatedWidth,cell.h/rotatedHeight)
-   :Math.max(cell.w/rotatedWidth,cell.h/rotatedHeight));
- const finalScale=scaleBase*(p.zoom||1)*(getDims().w/app.frame.width);
+ const finalScale=photoExportScale(p,cell,getDims().w,app.frame.width);
  if(!Number.isFinite(finalScale)||finalScale<=0)return;
  const ratio=Math.max(0,finalScale),rounded=ratio.toFixed(1);
  const grade=ratio>1.6?'low':ratio>1.15?'medium':'good';
@@ -560,9 +582,9 @@ async function makeOutput(page,raw=false,maxWidth=0){let {w,h}=getDims();if(maxW
 const crcTable=(()=>{const table=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?0xedb88320^(c>>>1):c>>>1;table[n]=c>>>0}return table})();
 function crc32(bytes){let crc=0xffffffff;for(let i=0;i<bytes.length;i++)crc=crcTable[(crc^bytes[i])&255]^(crc>>>8);return (crc^0xffffffff)>>>0}
 function packHeader(sig,len){const a=new Uint8Array(len),v=new DataView(a.buffer);v.setUint32(0,sig,true);return{a,v}}
-async function zipFiles(items,progress){const encoder=new TextEncoder(),parts=[],central=[];let pos=0;for(let i=0;i<items.length;i++){const{name,blob}=items[i],bytes=new Uint8Array(await blob.arrayBuffer()),crc=crc32(bytes),nb=encoder.encode(name);if(nb.length>65535)throw Error('Filename too long');const h=packHeader(0x04034b50,30+nb.length);h.v.setUint16(4,20,true);h.v.setUint16(6,0x0800,true);h.v.setUint16(8,0,true);h.v.setUint32(14,crc,true);h.v.setUint32(18,bytes.length,true);h.v.setUint32(22,bytes.length,true);h.v.setUint16(26,nb.length,true);h.a.set(nb,30);parts.push(h.a,blob);const c=packHeader(0x02014b50,46+nb.length);c.v.setUint16(4,20,true);c.v.setUint16(6,20,true);c.v.setUint16(8,0x0800,true);c.v.setUint32(16,crc,true);c.v.setUint32(20,bytes.length,true);c.v.setUint32(24,bytes.length,true);c.v.setUint16(28,nb.length,true);c.v.setUint32(42,pos,true);c.a.set(nb,46);central.push(c.a);pos+=h.a.length+blob.size;progress?.(i+1,items.length);await new Promise(r=>setTimeout(r,0))}const centralSize=central.reduce((s,a)=>s+a.length,0);const end=packHeader(0x06054b50,22);end.v.setUint16(8,items.length,true);end.v.setUint16(10,items.length,true);end.v.setUint32(12,centralSize,true);end.v.setUint32(16,pos,true);return new Blob([...parts,...central,end.a],{type:'application/zip'})}
-async function exportSelected(){if(!hasPhotoShape())return notify('Select or reuse a photo opening before exporting.');if(!getPhoto()||app.exporting)return;app.exporting=true;updateLabels();try{status('Preparing selected framed image…');const page=currentPage(),b=await makeOutput(page);downloadBlob(b,fileName(page));status('Downloaded '+fileName(page))}catch(err){notify(err.message);status('Export failed')}finally{app.exporting=false;updateLabels()}}
-async function exportZip(){if(!hasPhotoShape())return notify('Select or reuse a photo opening before exporting.');if(!app.photos.length||app.exporting)return;app.exporting=true;updateLabels();$('exportProgress').style.display='block';$('exportBar').style.width='0%';const generated=[];const total=Math.ceil(app.photos.length/app.collage.count);try{if(total>65535)throw Error('Too many images for one ZIP.');for(let i=0;i<total;i++){status(`Rendering frame ${i+1} of ${total}…`);generated.push({name:fileName(i),blob:await makeOutput(i)});$('exportBar').style.width=(50*(i+1)/total)+'%';await new Promise(r=>setTimeout(r,0))}status('Packing ZIP…');const zip=await zipFiles(generated,(i,n)=>{$('exportBar').style.width=(50+50*i/n)+'%';status(`Packing image ${i} of ${n}…`)});const name=safeName($('prefix').value)+'_Batch_'+dateStamp()+'.zip';downloadBlob(zip,name);status(`Finished! ${total} framed image${total===1?'':'s'} in ${name}`);notify('Downloaded '+total+' framed image'+(total===1?'':'s')+' as ZIP.')}catch(err){status('Export failed: '+err.message);notify('Export failed: '+err.message)}finally{app.exporting=false;updateLabels();setTimeout(()=>$('exportProgress').style.display='none',2500)}}
+async function zipFiles(items,progress){const encoder=new TextEncoder(),parts=[],central=[];let pos=0;for(let i=0;i<items.length;i++){const{name,blob}=items[i];if(blob.size>0xffffffff||pos+blob.size+65565>0xffffffff)throw Error('ZIP exceeds the supported size; export smaller batches.');const bytes=new Uint8Array(await blob.arrayBuffer()),crc=crc32(bytes),nb=encoder.encode(name);if(nb.length>65535)throw Error('Filename too long');const h=packHeader(0x04034b50,30+nb.length);h.v.setUint16(4,20,true);h.v.setUint16(6,0x0800,true);h.v.setUint16(8,0,true);h.v.setUint32(14,crc,true);h.v.setUint32(18,bytes.length,true);h.v.setUint32(22,bytes.length,true);h.v.setUint16(26,nb.length,true);h.a.set(nb,30);parts.push(h.a,blob);const c=packHeader(0x02014b50,46+nb.length);c.v.setUint16(4,20,true);c.v.setUint16(6,20,true);c.v.setUint16(8,0x0800,true);c.v.setUint32(16,crc,true);c.v.setUint32(20,bytes.length,true);c.v.setUint32(24,bytes.length,true);c.v.setUint16(28,nb.length,true);c.v.setUint32(42,pos,true);c.a.set(nb,46);central.push(c.a);pos+=h.a.length+blob.size;progress?.(i+1,items.length);await new Promise(r=>setTimeout(r,0))}const centralSize=central.reduce((s,a)=>s+a.length,0);if(items.length>65535||pos+centralSize+22>0xffffffff)throw Error('ZIP exceeds the supported size; export smaller batches.');const end=packHeader(0x06054b50,22);end.v.setUint16(8,items.length,true);end.v.setUint16(10,items.length,true);end.v.setUint32(12,centralSize,true);end.v.setUint32(16,pos,true);return new Blob([...parts,...central,end.a],{type:'application/zip'})}
+async function exportSelected(){if(!hasPhotoShape())return notify('Select or reuse a photo opening before exporting.');if(!getPhoto()||app.exporting)return;app.exporting=true;updateLabels();try{const page=currentPage();if(!await confirmBatchPhotoQuality([page])){status('Export canceled; project preserved.');return;}status('Preparing selected framed image…');const b=await makeOutput(page);downloadBlob(b,fileName(page));status('Downloaded '+fileName(page))}catch(err){notify(err.message);status('Export failed')}finally{app.exporting=false;updateLabels()}}
+async function exportZip(){if(!hasPhotoShape())return notify('Select or reuse a photo opening before exporting.');if(!app.photos.length||app.exporting)return;app.exporting=true;updateLabels();$('exportProgress').style.display='block';$('exportBar').style.width='0%';const generated=[];const total=Math.ceil(app.photos.length/app.collage.count);try{if(total>65535)throw Error('Too many images for one ZIP.');if(!await confirmBatchPhotoQuality(Array.from({length:total},(_,i)=>i))){status('Export canceled; project preserved.');return;}for(let i=0;i<total;i++){status(`Rendering frame ${i+1} of ${total}…`);generated.push({name:fileName(i),blob:await makeOutput(i)});$('exportBar').style.width=(50*(i+1)/total)+'%';await new Promise(r=>setTimeout(r,0))}status('Packing ZIP…');const zip=await zipFiles(generated,(i,n)=>{$('exportBar').style.width=(50+50*i/n)+'%';status(`Packing image ${i} of ${n}…`)});const name=safeName($('prefix').value)+'_Batch_'+dateStamp()+'.zip';downloadBlob(zip,name);status(`Finished! ${total} framed image${total===1?'':'s'} in ${name}`);notify('Downloaded '+total+' framed image'+(total===1?'':'s')+' as ZIP.')}catch(err){status('Export failed: '+err.message);notify('Export failed: '+err.message)}finally{app.exporting=false;updateLabels();setTimeout(()=>$('exportProgress').style.display='none',2500)}}
 
 
 // Cache rendered pages only while the save dialog is open. Customer photos are
@@ -580,6 +602,7 @@ async function prepareAllPhotos(){
  $('exportProgress').style.display='block';$('exportBar').style.width='0%';
  clearPreparedImages();const total=Math.ceil(app.photos.length/app.collage.count);
  try{
+   if(!await confirmBatchPhotoQuality(Array.from({length:total},(_,i)=>i))){status('Export canceled; project preserved.');return;}
    for(let i=0;i<total;i++){
      status('Preparing framed image '+(i+1)+' of '+total+'…');
      const blob=await makeOutput(i),name=fileName(i);
