@@ -34,7 +34,9 @@ function renderWorkspaceIdentity(identity) {
   account.hidden = !name || !role;
   if (account.hidden) account.open = false;
 }
+function observeEditor(state){document.documentElement.setAttribute("data-bl-health-editor",state);document.documentElement.setAttribute("data-bl-health-editor-at",String(Date.now()));}
   const stop = message => {
+    observeEditor("restricted");
     renderWorkspaceIdentity(null);
     active = false;
     expired = true;
@@ -120,6 +122,7 @@ function renderWorkspaceIdentity(identity) {
     try {
       const data = await withProof(()=>gateway("check"));
       if (!active || expired) return;
+      observeEditor("verified");
       deadlineAt(data.expiresAt);
       renderWorkspaceIdentity(data.workspaceIdentity);
       warn();
@@ -274,6 +277,7 @@ function renderWorkspaceIdentity(identity) {
       frame.srcdoc = window.BranchlineFrameDeviceLayout?.apply(data.html) ?? data.html;
       mount.replaceChildren(frame);
       active = true;
+      observeEditor("verified");
       status.hidden = true;
       setupCloud(vault);
       if(window.BRANCHLINE_CENTRAL_DRIVE){
