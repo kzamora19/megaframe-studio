@@ -498,7 +498,10 @@ function batchPhotoQuality(pages){
 }
 async function confirmBatchPhotoQuality(pages){
  const issues=batchPhotoQuality(pages);
- if(!issues.length)return true;
+ const dims=getDims();
+ const frameScale=app.frame?.width>0&&app.frame?.height>0?Math.max(dims.w/app.frame.width,dims.h/app.frame.height):null;
+ const frameWarning=frameScale===null||!Number.isFinite(frameScale)?"Frame artwork resolution could not be verified.":frameScale>1.15?"Frame artwork is being enlarged "+frameScale.toFixed(1)+"×; the border and raster decorations may look soft.":"";
+ if(!issues.length&&!frameWarning)return true;
  const low=issues.filter(r=>r.ratio===null||r.ratio>1.6).length;
  const details=issues.slice(0,4).map(({page,slot,name,ratio})=>{
   const label=String(name||'Photo').slice(0,60);
@@ -507,8 +510,8 @@ async function confirmBatchPhotoQuality(pages){
  });
  if(issues.length>details.length)details.push((issues.length-details.length)+' more slot(s)');
  return Boolean(await popupAction({title:"Review export quality",
-  message:issues.length+" photo slot(s) may look soft or have unverified resolution; "+low+
-   " need particular attention. "+details.join("; ")+". Choose a smaller export size or replace the affected photos, or continue at the current size.",
+  message:(issues.length?issues.length+" photo slot(s) may look soft or have unverified resolution; "+low+
+   " need particular attention. "+details.join("; ")+". ":"")+ (frameWarning?frameWarning+" ":"")+"Choose a smaller export size or replace the affected artwork or photos, or continue at the current size.",
   confirmLabel:"Continue export"}));
 }
 function updatePhotoQuality() {
