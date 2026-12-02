@@ -500,7 +500,16 @@ async function confirmBatchPhotoQuality(pages){
  const issues=batchPhotoQuality(pages);
  if(!issues.length)return true;
  const low=issues.filter(r=>r.ratio===null||r.ratio>1.6).length;
- return Boolean(await popupAction({title:"Review export quality",message:issues.length+" photo slot(s) may look soft or have unverified resolution; "+low+" need particular attention. "+issues.slice(0,4).map(r=>"Page "+r.page+", slot "+r.slot).join("; ")+". Continue at your chosen size, or cancel and adjust the originals.",confirmLabel:"Continue export"}));
+ const details=issues.slice(0,4).map(({page,slot,name,ratio})=>{
+  const label=String(name||'Photo').slice(0,60);
+  const quality=ratio===null?'resolution could not be checked':ratio.toFixed(1)+'× enlargement';
+  return 'Page '+page+', slot '+slot+' ('+label+'): '+quality;
+ });
+ if(issues.length>details.length)details.push((issues.length-details.length)+' more slot(s)');
+ return Boolean(await popupAction({title:"Review export quality",
+  message:issues.length+" photo slot(s) may look soft or have unverified resolution; "+low+
+   " need particular attention. "+details.join("; ")+". Choose a smaller export size or replace the affected photos, or continue at the current size.",
+  confirmLabel:"Continue export"}));
 }
 function updatePhotoQuality() {
  const box=$('photoQuality');
@@ -517,7 +526,11 @@ function updatePhotoQuality() {
  // Use the source resolution and actual last-page collage layout.
  const iw=p.image.naturalWidth||p.image.width,ih=p.image.naturalHeight||p.image.height;
  const finalScale=photoExportScale(p,cell,getDims().w,app.frame.width);
- if(!Number.isFinite(finalScale)||finalScale<=0)return;
+ if(!Number.isFinite(finalScale)||finalScale<=0){
+  box.dataset.grade='none';
+  box.textContent='Photo quality check · Resolution could not be verified for this opening.';
+  return;
+ }
  const ratio=Math.max(0,finalScale),rounded=ratio.toFixed(1);
  const grade=ratio>1.6?'low':ratio>1.15?'medium':'good';
  const title=grade==='low'?'Likely to appear pixelated':grade==='medium'?'May look slightly soft':'Resolution looks adequate';

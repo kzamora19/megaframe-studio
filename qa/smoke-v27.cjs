@@ -35,6 +35,9 @@ const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQ
   await page.locator('#actionModal[open]').waitFor();
   assert.equal(await page.locator('#actionModalTitle').textContent(),'Review export quality');
   assert.match(await page.locator('#actionModalMessage').textContent(),/2 photo slot\(s\)/);
+  assert.match(await page.locator('#actionModalMessage').textContent(),/photo-a\.png/);
+  assert.match(await page.locator('#actionModalMessage').textContent(),/photo-b\.png/);
+  assert.match(await page.locator('#actionModalMessage').textContent(),/enlargement/);
   await page.locator('#actionModalCancel').click();
   assert.equal(await page.locator('#exportGallery').isVisible(),false);
   await page.waitForFunction(()=>!document.querySelector('#prepareAll')?.disabled);
