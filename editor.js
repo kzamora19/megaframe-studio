@@ -298,24 +298,39 @@ function safeCovers(input) {
 }
 function activeCover(){const p=getPhoto();return p?.covers?.[app.activeCoverIndex]||null;}
 function updateEmojiControls(){
- const p=getPhoto(),cover=activeCover();
- $('addEmojiCover').disabled=!p;
- $('emojiPickerOpen').disabled=!p;
- $('emojiPickerOpen').textContent=cover?'Change '+cover.symbol:'Choose emoji';
+ const p=getPhoto(),covers=p?.covers||[],cover=activeCover(),canAdd=!!p&&covers.length<16;
+ $('addEmojiCover').disabled=!canAdd;
+ $('addEmojiCoverPanel').disabled=!canAdd;
+ $('emojiPickerOpen').disabled=!cover;
+ $('emojiPickerOpen').textContent=cover?'Change '+cover.symbol:'Change emoji';
+ const selector=$('emojiCoverChoice');
+ selector.replaceChildren();
+ if(!covers.length){const opt=document.createElement('option');opt.value='';opt.textContent='No emojis added';selector.append(opt);}
+ covers.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent='Emoji '+(i+1)+' · '+item.symbol;selector.append(opt);});
+ selector.disabled=!covers.length;
+ selector.value=cover?String(app.activeCoverIndex):'';
+ $('emojiCoverCount').textContent=p?covers.length+' / 16':'';
  $('emojiCoverSize').disabled=!cover;
  $('emojiCoverSize').value=String(Math.round((cover?.size||.28)*100));
  $('emojiCoverSizeValue').textContent=$('emojiCoverSize').value+'%';
  $('removeEmojiCover').disabled=!cover;
  $('emojiCoverHelp').textContent=!p?'Import a photo before adding an emoji.':
-  cover?'Drag the emoji over the face, then adjust the size. Tap another emoji to select it.':
-  'Tap “😎 Cover face” below the preview, then drag the emoji to the face.';
+  cover?'Drag the selected emoji over the face and adjust its size. Use Add emoji for another face. Select a cover here or on the photo.':
+  'Choose Add emoji, then drag it over the face. You can add up to 16 per photo.';
 }
 function addEmojiCover(symbol='😎'){
  const p=getPhoto();if(!p)return notify('Import and select a customer photo first.');
  if(!hasPhotoShape())return notify('Choose a photo opening before placing an emoji.');
  if((p.covers||[]).length>=16)return notify('Maximum 16 emoji covers per photo.');
  saveHistory();p.covers=safeCovers(p.covers);
- p.covers.push({symbol:FACE_EMOJIS.has(symbol)?symbol:'😎',x:.5,y:.43,size:.28});
+ // Avoid stacking every new cover at the same point. Keep the first-cover
+ // default unchanged; for subsequent covers choose a visibly free starting point.
+ const placements=[[.5,.43],[.25,.43],[.75,.43],[.5,.2],[.5,.72],[.25,.2],[.75,.2],[.25,.72],[.75,.72]];
+ const [x,y]=p.covers.length?placements.reduce((best,point)=>{
+  const distance=at=>Math.min(...p.covers.map(c=>Math.hypot(c.x-at[0],c.y-at[1])));
+  return distance(point)>distance(best)?point:best;
+ },placements[0]):placements[0];
+ p.covers.push({symbol:FACE_EMOJIS.has(symbol)?symbol:'😎',x,y,size:.28});
  app.activeCoverIndex=p.covers.length-1;
  setLiveExportPreview(false);setMode('adjust');showPanel(4);updateEmojiControls();render();
  notify('Emoji added. Drag it over the face; use Size to adjust. Add another for another face.');
@@ -1326,7 +1341,13 @@ const t={id:prior||'template_'+Date.now()+'_'+Math.random().toString(36).slice(2
   ['resetPhotoPosition',p=>{p.zoom=1;p.rot=0;p.dx=0;p.dy=0}]
  ]) $(id).onclick=()=>{const p=getPhoto();if(!p)return;saveHistory();update(p);updateControls();render();};
  $('addEmojiCover').onclick=()=>openEmojiPicker('add');
- $('emojiPickerOpen').onclick=()=>openEmojiPicker(activeCover()?'replace':'add');
+ $('addEmojiCoverPanel').onclick=()=>openEmojiPicker('add');
+ $('emojiPickerOpen').onclick=()=>{if(activeCover())openEmojiPicker('replace')};
+ $('emojiCoverChoice').onchange=e=>{
+  const index=Number(e.target.value),p=getPhoto();
+  if(!p||!Number.isInteger(index)||!p.covers?.[index])return;
+  app.activeCoverIndex=index;setLiveExportPreview(false);setMode('adjust');updateEmojiControls();render();
+ };
  $('emojiPickerClose').onclick=closeEmojiPicker;
  $('emojiPickerSearch').oninput=e=>{emojiQuery=e.target.value;renderEmojiPicker()};
  $('emojiPickerDialog').addEventListener('click',e=>{if(e.target===$('emojiPickerDialog'))closeEmojiPicker()});
