@@ -280,6 +280,9 @@ button.danger:hover{background:#ffe9ec}
 .emojiCoverRow label{font-size:12px;font-weight:750;color:#43506a}
 .emojiCoverRow select{width:90px;flex:0 0 90px;padding:7px 8px}
 .emojiCoverRow button{min-height:36px;white-space:nowrap}
+#addEmojiCoverPanel{display:block;width:100%;margin-bottom:10px;min-height:38px;background:#fff5d6;border-color:#ffd785;color:#604300;font-weight:750}
+#addEmojiCoverPanel:hover:not(:disabled){background:#ffebaa;border-color:#ffbf42}
+.emojiCoverSelection{margin:0 0 10px}.emojiCoverSelection label{display:flex;justify-content:space-between;gap:8px}.emojiCoverSelection select{width:100%;min-height:36px}.emojiCoverSelection #emojiCoverCount{font-weight:500;color:#64748b}
 .emojiCoverTools input[type=range]{width:100%}
 #addEmojiCover{background:#fff5d6;border-color:#ffd785;color:#604300;white-space:nowrap}
 #addEmojiCover:hover:not(:disabled){background:#ffebaa;border-color:#ffbf42}
@@ -584,9 +587,13 @@ button.danger:hover{background:#ffe9ec}
    <div class="photoActionRow"><button id="replaceSelectedPhoto" class="btn small" type="button">↻ Replace selected photo</button><button id="deleteSelectedPhoto" class="btn small danger" type="button">✕ Delete selected photo</button></div>
    <div class="emojiCoverTools" aria-label="Face-cover emoji controls">
     <div class="filterEditorTitle"><strong>😎 Emoji privacy cover</strong><span>Selected photo only</span></div>
+    <button type="button" class="btn small" id="addEmojiCoverPanel">＋ Add emoji</button>
+    <div class="field emojiCoverSelection">
+     <label for="emojiCoverChoice">Selected emoji <span id="emojiCoverCount" aria-live="polite"></span></label>
+     <select id="emojiCoverChoice" aria-label="Select an emoji to edit"></select>
+    </div>
     <div class="inline emojiCoverRow">
-     <label for="emojiCoverChoice">Emoji</label>
-     <button type="button" class="btn small" id="emojiPickerOpen">Choose emoji</button>
+     <button type="button" class="btn small" id="emojiPickerOpen">Change emoji</button>
      <button type="button" class="btn small" id="removeEmojiCover">Remove selected</button>
     </div>
     <div class="rangerow"><label for="emojiCoverSize">Cover size</label><span class="value" id="emojiCoverSizeValue">28%</span></div>
@@ -688,7 +695,7 @@ button.danger:hover{background:#ffe9ec}
 <aside id="photoQueueSidebar" class="photoQueueSidebar photoQueueClosed" aria-label="Photo slides and selected photo controls">
  <div class="photoQueuePinned">
   <h2>Selected photo</h2>
-  <div class="previewFoot"><span id="previewLabel">Sample frame · upload photos to get started</span><div class="inline previewActions"><button id="addEmojiCover" class="btn small" type="button" title="Add an emoji over a customer's face">😎 Cover face</button><button id="quickReplacePhoto" class="btn small" type="button">↻ Replace photo</button><button id="quickDeletePhoto" class="btn small danger" type="button">✕ Delete photo</button><button id="previous" class="btn small">‹ Previous</button><button id="next" class="btn small">Next ›</button></div></div>
+  <div class="previewFoot"><span id="previewLabel">Sample frame · upload photos to get started</span><div class="inline previewActions"><button id="addEmojiCover" class="btn small" type="button" title="Add another independent emoji over a customer’s face">＋ Add emoji</button><button id="quickReplacePhoto" class="btn small" type="button">↻ Replace photo</button><button id="quickDeletePhoto" class="btn small danger" type="button">✕ Delete photo</button><button id="previous" class="btn small">‹ Previous</button><button id="next" class="btn small">Next ›</button></div></div>
  </div>
  <div class="galleryWrap" role="region" aria-label="Photo slide navigation"><div class="galleryTop"><h2>Photo slides</h2><span class="counter" id="queueSummary">No photos yet</span></div><div class="gallery" id="gallery"><div class="emptyGallery" style="grid-column:1/-1">Your imported photos will appear here. Select any to edit its image or collage slot.</div></div></div>
 </aside>

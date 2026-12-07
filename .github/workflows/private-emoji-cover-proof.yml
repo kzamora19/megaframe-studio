@@ -1,0 +1,41 @@
+name: Private MegaFrame multiple emoji package proof
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'editor.js'
+      - 'private-release/**'
+      - '.github/workflows/private-emoji-cover-proof.yml'
+permissions:
+  contents: read
+jobs:
+  private-bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build protected editor privately and verify new controls
+        run: |
+          node private-release/build-private-package.mjs "$RUNNER_TEMP/megaframe-private"
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          const dir=join(process.env.RUNNER_TEMP,'megaframe-private');
+          const raw=readFileSync(join(dir,'private','studio.html'));
+          const html=raw.toString('utf8');
+          const manifest=JSON.parse(readFileSync(join(dir,'manifest.json'),'utf8'));
+          const stub=readFileSync(join(dir,'public','index.html'),'utf8');
+          assert.equal(createHash('sha256').update(raw).digest('hex'),manifest.sha256);
+          assert.equal(raw.length,manifest.bytes);
+          for(const marker of ['id="addEmojiCoverPanel"','id="emojiCoverChoice"','id="emojiCoverCount"','function drawFaceCovers','__MEGAFRAME_PRIVATE_DRAFT__']) assert.ok(html.includes(marker),marker);
+          assert.ok(html.includes("openEmojiPicker('add')"));
+          assert.ok(!stub.includes('addEmojiCoverPanel'));
+          assert.doesNotMatch(html,/<script\s+src=["']\.\//);
+          console.log('PASS: private package contains independent emoji controls; integrity and private draft bridge retained.');
+          NODE
