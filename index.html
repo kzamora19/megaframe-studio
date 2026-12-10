@@ -527,7 +527,18 @@ button.danger:hover{background:#ffe9ec}
    </div>
    <div class="noShapeHint hidden" id="noShapeHint">No photo opening yet. Select a shape above, draw your own free shape, or use a saved opening from Frame Library.</div>
    <div class="actionsToolbar"><button class="btn small" id="undo" type="button">↶ Undo</button><button class="btn small" id="redo" type="button">↷ Redo</button></div>
-   <div class="scaleControls"><div class="rangerow"><label for="shapeScale">Proportional shape size</label><span class="value" id="shapeScaleValue">100%</span></div><input id="shapeScale" type="range" min="30" max="180" step="1" value="100"/><p class="help" style="margin-bottom:0">Resize without distorting the outline. You can also drag the square handles at its corners.</p></div>
+   <div class="scaleControls" id="openingSizeControls">
+    <div class="rangerow"><strong>Photo opening dimensions</strong></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:8px 0">
+     <label for="openingWidth" style="min-width:0">Width (px)<input id="openingWidth" type="number" min="8" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box;margin-top:4px" disabled /></label>
+     <label for="openingHeight" style="min-width:0">Height (px)<input id="openingHeight" type="number" min="8" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box;margin-top:4px" disabled /></label>
+    </div>
+    <label class="check"><input id="openingAspectLock" type="checkbox" disabled /> Lock aspect ratio</label>
+    <div class="field" style="margin-top:8px"><label for="openingRatio">Aspect ratio preset</label><select id="openingRatio" disabled><option value="">Freeform / custom</option><option value="1:1">Square · 1:1</option><option value="4:3">Landscape · 4:3</option><option value="3:4">Portrait · 3:4</option><option value="16:9">Widescreen · 16:9</option><option value="9:16">Vertical · 9:16</option><option value="3:2">Landscape · 3:2</option><option value="2:3">Portrait · 2:3</option></select></div>
+    <div class="actionsToolbar" style="margin-top:8px"><button class="btn small" id="openingFitPhoto" type="button" disabled>Fit to photo</button><button class="btn small" id="openingResetRatio" type="button" disabled>Reset proportions</button></div>
+    <p class="help" style="margin-bottom:0">Drag side handles to resize width or height separately, or corners to resize both. Works for every shape. Photos are cropped, not stretched.</p>
+   </div>
+   <div class="scaleControls"><div class="rangerow"><label for="shapeScale">Proportional shape size</label><span class="value" id="shapeScaleValue">100%</span></div><input id="shapeScale" type="range" min="30" max="180" step="1" value="100"/><p class="help" style="margin-bottom:0">Scale both dimensions together using this optional proportional control.</p></div>
    <div class="shapeInfo"><span class="tag" id="shapeType">Custom polygon</span><span class="counter" id="pointCount">8 points</span></div>
    <div class="scaleControls borderControls"><div class="rangerow"><label for="borderWidth">Opening border</label><span class="value" id="borderWidthValue">8 px</span></div><div class="borderRow"><input id="borderColor" type="color" value="#d7b34a" aria-label="Choose border color" /><input id="borderWidth" type="range" min="0" max="30" step="1" value="8" /></div><p class="help" style="margin-bottom:0">This border follows the current shape. Set width to 0 to hide it.</p></div>
    <div class="field" id="photoLayerControls">
@@ -967,7 +978,7 @@ button.danger:hover{background:#ffe9ec}
 <script src="./gold_image-2.js" defer></script>
 <script src="./gold_image-3.js" defer></script>
 <script src="./overlay-engine.js" defer></script>
-<script src="./editor.js?v=20261124-workspace-settings" defer></script>
+<script src="./editor.js?v=20261210-universal-opening-resize" defer></script>
 <script src="./cloud-config.js" defer></script>
 <script src="./google-drive-config.js" defer></script>
 <script src="./google-drive.js" defer></script>

@@ -27,8 +27,73 @@ const assert=require('node:assert/strict');
    if(mobile)await page.locator('#mobileEditToggle').click();
    await page.locator('[data-panel="1"]').click();
    await page.locator('#shapePreset').selectOption('rect');
+   // Every preset and custom polygon must share the same freeform geometry.
+   await page.evaluate(()=>{
+    const types=['rect','bevel','roundrect','circle','ellipse','triangle-up','triangle-down','triangle-left','triangle-right','diamond','pentagon','hexagon','octagon','star','heart','polygon'];
+    const W=app.frame.width,H=app.frame.height,box={x:W*.2,y:H*.2,w:W*.4,h:H*.4};
+    const close=(a,b)=>Math.abs(a-b)<.001;
+    for(const type of types){
+     const shape=type==='polygon'?{type,points:[{x:box.x,y:box.y},{x:box.x+box.w,y:box.y},{x:box.x+box.w*.7,y:box.y+box.h*.5},{x:box.x+box.w,y:box.y+box.h},{x:box.x,y:box.y+box.h}]}:createPreset(type,box);
+     setShape(shape);
+     const original={...app.rect},count=app.shape.points.length,handles=scaleHandles();
+     if(handles.length!==8)throw Error(type+' requires eight handles');
+     const target=openingDragBounds(original,'r',-original.w*.2,0,W,H,false);
+     applyOpeningBounds(target);
+     if(!close(app.rect.w,original.w*.8)||!close(app.rect.h,original.h)||app.shape.type!==type||app.shape.points.length!==count)throw Error(type+' independent width resize failed');
+     const after={...app.rect};
+     applyOpeningBounds(openingDragBounds(after,'b',0,-after.h*.25,W,H,false));
+     if(!close(app.rect.w,after.w)||!close(app.rect.h,after.h*.75))throw Error(type+' independent height resize failed');
+     undo();
+     if(!close(app.rect.h,after.h))throw Error(type+' undo failed');
+     redo();
+     if(!close(app.rect.h,after.h*.75))throw Error(type+' redo failed');
+    }
+    setShape(createPreset('rect',box));
+   });
+   const bounds=()=>page.evaluate(()=>({...app.rect}));
+   const before=await bounds();
+   assert.equal(await page.locator('#openingAspectLock').isChecked(),false,'Freeform is the default');
+   await page.locator('#openingWidth').fill(String(before.w*.7));
+   await page.locator('#openingWidth').press('Enter');
+   let resized=await bounds();
+   assert.ok(Math.abs(resized.w-before.w*.7)<.01&&Math.abs(resized.h-before.h)<.01,'Numeric width must not alter height');
+   await page.locator('#openingHeight').fill(String(resized.h*.8));
+   await page.locator('#openingHeight').press('Enter');
+   const shorter=await bounds();
+   assert.ok(Math.abs(shorter.w-resized.w)<.01&&Math.abs(shorter.h-resized.h*.8)<.01,'Numeric height must not alter width');
+   await page.locator('#openingAspectLock').check();
+   await page.locator('#openingWidth').fill(String(shorter.w*.8));
+   await page.locator('#openingWidth').press('Enter');
+   resized=await bounds();
+   assert.ok(Math.abs(resized.w/resized.h-shorter.w/shorter.h)<.001,'Aspect lock preserves proportions');
+   await page.locator('#openingAspectLock').uncheck();
+   await page.locator('#openingRatio').selectOption('16:9');
+   resized=await bounds();
+   assert.ok(Math.abs(resized.w/resized.h-16/9)<.001,'Landscape preset');
+   await page.locator('#openingResetRatio').click();
+   resized=await bounds();
+   assert.ok(Math.abs(resized.w/resized.h-before.w/before.h)<.001,'Reset original proportions');
+   // Dispatch pointer events on the real canvas; the drag must start without jumping.
+   await page.evaluate(()=>{
+    const canvas=document.getElementById('previewCanvas'),r={...app.rect},h=scaleHandles().find(v=>v.corner==='r'),b=canvas.getBoundingClientRect();
+    if(!b.width||!b.height)throw Error('Canvas not visible');
+    const x=b.left+h.x*b.width/app.frame.width,y=b.top+h.y*b.height/app.frame.height;
+    const fire=(type,cx,cy)=>canvas.dispatchEvent(new PointerEvent(type,{pointerId:77,pointerType:'mouse',button:0,buttons:type==='pointerup'?0:1,clientX:cx,clientY:cy,bubbles:true,cancelable:true}));
+    fire('pointerdown',x,y);fire('pointermove',x,y);
+    if(Math.abs(app.rect.w-r.w)>.01)throw Error('Handle jumps on pointer down');
+    fire('pointermove',x-r.w*.2*b.width/app.frame.width,y);fire('pointerup',x,y);
+    if(Math.abs(app.rect.w-r.w*.8)>.1||Math.abs(app.rect.h-r.h)>.1)throw Error('Canvas edge drag failed');
+   });
+   assert.equal(await page.locator('#openingFitPhoto').isDisabled(),true,'Fit to photo requires a photo');
+
    await page.locator('#photosInput').setInputFiles({name:'sample.png',mimeType:'image/png',buffer:png});
    await page.waitForFunction(()=>app.photos.length===1);
+   await page.locator('#openingFitPhoto').click();
+   const fitted=await bounds();
+   assert.ok(Math.abs(fitted.w/fitted.h-1)<.001,'Fit to the imported square photo');
+   const saved=await page.evaluate(()=>{const sh=cloneShape(app.shape);return {ratio:sh.resizeRatio,points:sh.points.length}});
+   assert.ok(saved.ratio>0&&saved.points===4,'Shape serialization preserves proportions and points');
+
    await page.locator('[data-panel="4"]').click();
    await page.waitForFunction(()=>!document.getElementById('zoomNumber').disabled);
 
